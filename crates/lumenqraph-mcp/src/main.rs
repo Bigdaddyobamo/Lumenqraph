@@ -39,6 +39,8 @@ use std::{
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tracing::{info, warn};
 
+const MAX_HTTP_SESSIONS: usize = 10_000;
+
 use rpc::RpcClient;
 
 /// Latest MCP protocol revision we default to when a client sends none.
@@ -137,10 +139,9 @@ impl State {
     fn issue_session(&self) -> Option<String> {
         let sessions = self.sessions.as_ref()?;
         let id = uuid::Uuid::new_v4().to_string();
-        sessions
-            .lock()
-            .expect("sessions mutex poisoned")
-            .insert(id.clone());
+        let mut sessions = sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if sessions.len() >= MAX_HTTP_SESSIONS { return None; }
+        sessions.insert(id.clone());
         Some(id)
     }
 
@@ -149,10 +150,8 @@ impl State {
     fn session_valid(&self, id: &str) -> bool {
         match &self.sessions {
             None => true,
-            Some(sessions) => sessions
-                .lock()
-                .expect("sessions mutex poisoned")
-                .contains(id),
+            Some(sessions) => sessions.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner).contains(id),
         }
     }
 }
@@ -493,7 +492,7 @@ async fn handle_delete_mcp(AxumState(state): AxumState<State>, headers: HeaderMa
     else {
         return (StatusCode::BAD_REQUEST, "Mcp-Session-Id header required").into_response();
     };
-    let dropped = sessions.lock().expect("sessions mutex poisoned").remove(id);
+    let dropped = sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);
     if dropped {
         StatusCode::OK.into_response()
     } else {
