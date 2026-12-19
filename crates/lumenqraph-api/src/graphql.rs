@@ -27,6 +27,8 @@ pub fn build_schema(pool: PgPool, config: &GraphqlConfig) -> AppSchema {
     let mut schema_builder = Schema::build(QueryRoot, EmptyMutation, EmptySubscription)
         .data(pool)
         .limit_depth(config.max_depth)
+        // Bound query fan-out as well as HTTP request volume. This applies to
+        // nested selections before any resolver starts issuing SQL.
         .limit_complexity(config.max_complexity);
 
     if !config.introspection_enabled {
@@ -288,6 +290,7 @@ const CONTRACTS_DEPRECATED_CAP: i64 = 200;
 impl QueryRoot {
     /// Cursor-paginated contracts the indexer has seen events for, newest first.
     /// Uses the contract_summaries table (maintained by a trigger) for constant-time performance.
+    /// Cursor ties are resolved by contract_id for deterministic page boundaries.
     async fn contracts(
         &self,
         ctx: &Context<'_>,
@@ -310,6 +313,7 @@ impl QueryRoot {
              FROM contract_summaries
              WHERE event_count > 0
                AND ($1::bigint IS NULL OR (last_seen_ledger, contract_id) < ($1, $2))
+             -- Stable keyset order: last_seen_ledger plus a unique tie-breaker.
              ORDER BY last_seen_ledger DESC, contract_id
              LIMIT $3",
         )
