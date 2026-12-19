@@ -433,7 +433,7 @@ impl QueryRoot {
                 None => (None, None),
             };
         let rows: Vec<TokenTransfer> = sqlx::query_as(
-            "SELECT event_id, contract_id, from_addr, to_addr, amount, ledger, ledger_closed_at
+            "SELECT event_id, contract_id, from_addr, to_addr, amount::text AS amount, ledger, ledger_closed_at
              FROM token_transfers
              WHERE ($1::text IS NULL OR contract_id = $1)
                AND ($2::text IS NULL OR from_addr = $2)

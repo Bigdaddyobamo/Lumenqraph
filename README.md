@@ -831,3 +831,5 @@ Built for the <a href="https://stellar.org/soroban">Stellar / Soroban</a> ecosys
 
 <!-- handsoff-issue-439 -->
 - #439: GraphQL schema lags behind REST: no swaps, NFTs, liquidity, stats, interface history, or transaction lookups
+
+API routes use the `/v1` prefix. See [the compatibility policy](docs/api-versioning.md) before changing public request or response shapes.
